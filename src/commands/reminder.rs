@@ -1,7 +1,5 @@
 use chrono::{Duration, Utc};
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{client::Context, model::application::CommandInteraction};
 
 use crate::{
     config::Command,
@@ -16,12 +14,12 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     let (config, database, history_lock) = data!(ctx, (Config, Database, History));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let message = parse_arg::<String>(options, 0)?;
@@ -29,7 +27,7 @@ pub async fn execute(
     let mut hours = 0;
     let mut days = 0;
     for i in 2..options.len() {
-        match options.get(i).unwrap().name.as_str() {
+        match options.get(i).unwrap().name {
             "hours" => hours = parse_arg(options, i)?,
             "days" => days = parse_arg(options, i)?,
             _ => unreachable!(),
@@ -64,7 +62,7 @@ pub async fn execute(
         Utc::now() + Duration::minutes(minutes) + Duration::hours(hours) + Duration::days(days);
 
     // Get response of the bot
-    let response = command.get_interaction_response(&ctx.http).await?;
+    let response = command.get_response(&ctx.http).await?;
 
     let guild_id = command.guild_id.unwrap();
 

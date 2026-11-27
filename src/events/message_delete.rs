@@ -17,9 +17,9 @@ pub async fn message_delete(
         let database = data!(ctx, Database);
 
         // Get guild, channel and message ids
-        let guild_db_id = guild_id.0 as i64;
-        let channel_db_id = channel_id.0 as i64;
-        let message_db_id = deleted_message_id.0 as i64;
+        let guild_db_id = guild_id.get() as i64;
+        let channel_db_id = channel_id.get() as i64;
+        let message_db_id = deleted_message_id.get() as i64;
 
         database
             .client
@@ -47,11 +47,11 @@ pub async fn message_delete_bulk(
         let database = data!(ctx, Database);
 
         // Get guild, channel and message ids
-        let guild_db_id = guild_id.0 as i64;
-        let channel_db_id = channel_id.0 as i64;
+        let guild_db_id = guild_id.get() as i64;
+        let channel_db_id = channel_id.get() as i64;
         let message_db_ids: Vec<_> = deleted_messages_ids
             .iter()
-            .map(|deleted_message_id| deleted_message_id.0 as i64)
+            .map(|deleted_message_id| deleted_message_id.get() as i64)
             .collect();
 
         database

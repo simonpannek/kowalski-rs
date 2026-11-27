@@ -2,11 +2,9 @@ use itertools::Itertools;
 use serenity::{
     client::Context,
     model::{
+        application::{CommandInteraction, ResolvedValue::User},
         channel::ReactionType,
         id::{EmojiId, UserId},
-        interactions::application_command::{
-            ApplicationCommandInteraction, ApplicationCommandInteractionDataOptionValue::User,
-        },
     },
     prelude::Mentionable,
 };
@@ -21,13 +19,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
     let database = data!(ctx, Database);
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse argument (use command user as fallback)
     let user = if !options.is_empty() {
@@ -92,7 +90,7 @@ pub async fn execute(
             let emoji = match (unicode, guild_emoji) {
                 (Some(string), _) => ReactionType::Unicode(string),
                 (_, Some(id)) => {
-                    let emoji = guild_id.emoji(&ctx.http, EmojiId(id as u64)).await?;
+                    let emoji = guild_id.emoji(&ctx.http, EmojiId::new(id as u64)).await?;
 
                     ReactionType::Custom {
                         animated: emoji.animated,
@@ -160,7 +158,7 @@ pub async fn execute(
                 let transferred: Option<i64> = row.get(3);
 
                 (
-                    UserId(user as u64),
+                    UserId::new(user as u64),
                     upvotes.unwrap_or_default(),
                     downvotes.unwrap_or_default(),
                     transferred.unwrap_or_default(),
@@ -197,7 +195,7 @@ pub async fn execute(
                 let transferred: Option<i64> = row.get(3);
 
                 (
-                    UserId(user as u64),
+                    UserId::new(user as u64),
                     upvotes.unwrap_or_default(),
                     downvotes.unwrap_or_default(),
                     transferred.unwrap_or_default(),

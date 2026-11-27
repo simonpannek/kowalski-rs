@@ -65,7 +65,7 @@ pub async fn reaction_add(ctx: &Context, add_reaction: Reaction) -> Result<(), K
             rows.iter()
                 .map(|row| {
                     (
-                        RoleId(row.get::<_, i64>(0) as u64),
+                        RoleId::new(row.get::<_, i64>(0) as u64),
                         row.get::<_, Option<i32>>(1),
                     )
                 })
@@ -98,7 +98,7 @@ pub async fn reaction_add(ctx: &Context, add_reaction: Reaction) -> Result<(), K
             };
 
             // Get the member
-            let mut member = guild_id.member(&ctx, user_from_id.0).await?;
+            let member = guild_id.member(&ctx, user_from_id.get()).await?;
 
             // Never give roles to bots
             if member.user.bot {
@@ -163,7 +163,7 @@ pub async fn reaction_add(ctx: &Context, add_reaction: Reaction) -> Result<(), K
                     .collect();
 
                 // Add @everyone as a base role
-                roles.push(RoleId(guild_id.0));
+                roles.push(RoleId::new(guild_id.get()));
 
                 cooldowns
                     .check_cooldown(&config, &database, guild_id, user_from_id, &roles)
@@ -204,7 +204,7 @@ pub async fn reaction_add(ctx: &Context, add_reaction: Reaction) -> Result<(), K
                 };
 
                 // Update the roles of the user
-                let mut member = guild.member(&ctx, user_to_id.0).await?;
+                let mut member = guild.member(&ctx, user_to_id.get()).await?;
                 update_roles(&ctx, &database, &mut member).await?;
 
                 // Auto moderate the message if necessary
@@ -375,7 +375,7 @@ async fn get_emoji_id(
                     SELECT id FROM emojis
                     WHERE guild_emoji = $1::BIGINT
                     ",
-                    &[&(emoji_id.0 as i64)],
+                    &[&(emoji_id.get() as i64)],
                 )
                 .await?
         }
@@ -444,7 +444,7 @@ async fn update_roles(
             .await?;
 
         rows.iter()
-            .map(|row| RoleId(row.get::<_, i64>(0) as u64))
+            .map(|row| RoleId::new(row.get::<_, i64>(0) as u64))
             .collect()
     };
 
@@ -473,7 +473,7 @@ async fn update_roles(
             .await?;
 
         rows.iter()
-            .map(|row| RoleId(row.get::<_, i64>(0) as u64))
+            .map(|row| RoleId::new(row.get::<_, i64>(0) as u64))
             .collect()
     };
 

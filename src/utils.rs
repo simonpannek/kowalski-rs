@@ -4,27 +4,28 @@ use std::{str::FromStr, time::Duration};
 
 use itertools::Itertools;
 use linked_hash_map::LinkedHashMap;
+use serde::de::{
+    value::{BorrowedStrDeserializer, Error as ValueError},
+    IntoDeserializer,
+};
 use serde::Deserialize;
+#[cfg(feature = "nlp-model")]
+use serenity::builder::GetMessages;
 #[cfg(feature = "nlp-model")]
 use serenity::model::id::{ChannelId, UserId};
 use serenity::{
     builder::{
-        CreateActionRow, CreateApplicationCommand, CreateApplicationCommandOption, CreateEmbed,
+        CreateActionRow, CreateButton, CreateCommand, CreateCommandOption, CreateEmbed,
+        CreateEmbedFooter, CreateInteractionResponse, CreateInteractionResponseMessage,
+        EditInteractionResponse,
     },
     client::Context,
     model::{
+        application::{ButtonStyle, CommandInteraction, ResolvedOption, ResolvedValue},
         channel::ChannelType,
         id::GuildId,
-        interactions::{
-            application_command::{
-                ApplicationCommandInteraction, ApplicationCommandInteractionDataOption,
-            },
-            message_component::ButtonStyle,
-            InteractionResponseType::ChannelMessageWithSource,
-        },
-        prelude::application_command::ApplicationCommandInteractionDataOptionValue,
+        Colour,
     },
-    utils::Colour,
 };
 use tracing::error;
 
@@ -71,8 +72,8 @@ macro_rules! pluralize {
 
 #[macro_export]
 macro_rules! row_id {
-    ($type:expr, $row:expr, $index:expr) => {
-        $type($row.get::<_, i64>($index) as u64)
+    ($type:ty, $row:expr, $index:expr) => {
+        <$type>::new($row.get::<_, i64>($index) as u64)
     };
 }
 
@@ -96,25 +97,20 @@ impl FromStr for InteractionResponse {
 /// Send a embed response, waiting for confirmation.
 pub async fn send_confirmation(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     content: &str,
     timeout: Duration,
 ) -> Result<Option<InteractionResponse>, KowalskiError> {
     // Create the action row for the interaction
-    let mut row = CreateActionRow::default();
-    row.create_button(|button| {
-        button
+    let row = CreateActionRow::Buttons(vec![
+        CreateButton::new("abort")
             .label("Abort")
-            .custom_id("abort")
-            .style(ButtonStyle::Secondary)
-    })
-    .create_button(|button| {
-        button
+            .style(ButtonStyle::Secondary),
+        CreateButton::new("continue")
             .label("Continue")
-            .custom_id("continue")
-            .style(ButtonStyle::Danger)
-    });
+            .style(ButtonStyle::Danger),
+    ]);
 
     // Send the confirmation query
     send_response_complex(
@@ -129,11 +125,11 @@ pub async fn send_confirmation(
     .await?;
 
     // Get the message
-    let message = command.get_interaction_response(&ctx.http).await?;
+    let message = command.get_response(&ctx.http).await?;
     // Get the interaction response
     let interaction = message
-        .await_component_interaction(&ctx)
-        .author_id(command.user.id.0)
+        .await_component_interaction(&ctx.shard)
+        .author_id(command.user.id)
         .timeout(timeout)
         .await;
 
@@ -161,7 +157,7 @@ pub async fn send_confirmation(
 /// Edit a simple embed response, only given the title and content.
 pub async fn send_response(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     title: &str,
     content: &str,
@@ -181,7 +177,7 @@ pub async fn send_response(
 /// Edit a embed response, given the title, content and a function further editing the embed.
 pub async fn send_response_complex<F>(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     title: &str,
     content: &str,
@@ -189,34 +185,27 @@ pub async fn send_response_complex<F>(
     action_rows: Vec<CreateActionRow>,
 ) -> Result<(), KowalskiError>
 where
-    F: Fn(&mut CreateEmbed) -> &mut CreateEmbed,
+    F: FnOnce(CreateEmbed) -> CreateEmbed,
 {
-    let mut embed = create_embed(title, content);
-    embed.color(Colour::from((47, 49, 54)));
+    let mut embed = create_embed(title, content).color(Colour::from((47, 49, 54)));
 
     // Add module to the footer if the command belongs to a module
     if let Some(module) = &command_config.module {
-        embed.footer(|footer| footer.text(format!("Module: {:?}", module)));
+        embed = embed.footer(CreateEmbedFooter::new(format!("Module: {:?}", module)));
     }
 
     // Apply changed by the given function
-    update(&mut embed);
+    let embed = update(embed);
 
     edit_embed(ctx, command, embed, action_rows).await
 }
 
 /// Send a failure embed response, given the title and content.
-pub async fn send_failure(
-    ctx: &Context,
-    command: &ApplicationCommandInteraction,
-    title: &str,
-    content: &str,
-) {
-    let mut embed = create_embed(title, content);
-    embed.color(Colour::RED);
+pub async fn send_failure(ctx: &Context, command: &CommandInteraction, title: &str, content: &str) {
+    let embed = create_embed(title, content).color(Colour::RED);
 
     // If a response exists already, edit the existing message, otherwise, send a new one
-    let result = match command.get_interaction_response(&ctx.http).await {
+    let result = match command.get_response(&ctx.http).await {
         Ok(_) => edit_embed(ctx, command, embed, Vec::new()).await,
         Err(_) => send_embed(ctx, command, embed, Vec::new()).await,
     };
@@ -228,28 +217,26 @@ pub async fn send_failure(
 }
 
 pub fn create_embed(title: &str, content: &str) -> CreateEmbed {
-    let mut embed = CreateEmbed::default();
-    embed
+    CreateEmbed::new()
         .title(title.chars().take(256).join(""))
-        .description(content);
-    embed
+        .description(content)
 }
 
 async fn send_embed(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     embed: CreateEmbed,
     action_rows: Vec<CreateActionRow>,
 ) -> Result<(), KowalskiError> {
     command
-        .create_interaction_response(&ctx.http, |response| {
-            response
-                .kind(ChannelMessageWithSource)
-                .interaction_response_data(|data| {
-                    data.add_embed(embed)
-                        .components(|components| components.set_action_rows(action_rows))
-                })
-        })
+        .create_response(
+            &ctx.http,
+            CreateInteractionResponse::Message(
+                CreateInteractionResponseMessage::new()
+                    .embed(embed)
+                    .components(action_rows),
+            ),
+        )
         .await?;
 
     Ok(())
@@ -257,29 +244,28 @@ async fn send_embed(
 
 async fn edit_embed(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     embed: CreateEmbed,
     action_rows: Vec<CreateActionRow>,
 ) -> Result<(), KowalskiError> {
     command
-        .edit_original_interaction_response(&ctx.http, |response| {
-            response
-                .components(|components| components.set_action_rows(action_rows))
-                .add_embed(embed)
-        })
+        .edit_response(
+            &ctx.http,
+            EditInteractionResponse::new()
+                .components(action_rows)
+                .embed(embed),
+        )
         .await?;
 
     Ok(())
 }
 
 /// Create a general command
-pub fn create_command(name: &str, command_config: &Command) -> CreateApplicationCommand {
-    let mut command = CreateApplicationCommand::default();
-
-    command.name(name).description(&command_config.description);
+pub fn create_command(name: &str, command_config: &Command) -> CreateCommand {
+    let mut command = CreateCommand::new(name).description(&command_config.description);
 
     if let Some(permission) = command_config.permission {
-        command.default_member_permissions(permission);
+        command = command.default_member_permissions(permission);
     }
 
     // Add options if there are any
@@ -294,13 +280,13 @@ pub fn create_command(name: &str, command_config: &Command) -> CreateApplication
         // Add required options first
         for (name, option_config) in required {
             let option = create_option(name, option_config);
-            command.add_option(option);
+            command = command.add_option(option);
         }
 
         // Add unrequired options afterwards
         for (name, option_config) in unrequired {
             let option = create_option(name, option_config);
-            command.add_option(option);
+            command = command.add_option(option);
         }
     }
 
@@ -330,35 +316,28 @@ pub async fn create_module_command(
         });
 
     // Add the commands
-    guild
-        .set_application_commands(&ctx.http, |commands| {
-            for (name, options) in filtered {
-                let command = create_command(name, options);
-                commands.add_application_command(command);
-            }
+    let commands = filtered
+        .map(|(name, options)| create_command(name, options))
+        .collect();
 
-            commands
-        })
+    guild
+        .set_commands(&ctx.http, commands)
         .await
         .expect(ERR_CMD_CREATION);
 }
 
-fn create_option(name: &str, option_config: &CommandOption) -> CreateApplicationCommandOption {
-    let mut option = CreateApplicationCommandOption::default();
-
-    option
-        .kind(option_config.kind.into())
-        .name(name)
-        .description(&option_config.description)
-        .default_option(option_config.default.unwrap_or_default())
-        .required(option_config.required.unwrap_or_default())
-        .set_autocomplete(option_config.autocomplete.unwrap_or_default());
+fn create_option(name: &str, option_config: &CommandOption) -> CreateCommandOption {
+    // Discord removed the "default" flag for options, so `option_config.default` is ignored
+    let mut option =
+        CreateCommandOption::new(option_config.kind.into(), name, &option_config.description)
+            .required(option_config.required.unwrap_or_default())
+            .set_autocomplete(option_config.autocomplete.unwrap_or_default());
 
     // Add options if there are any
     if let Some(choices) = &option_config.choices {
         for choice in choices {
-            match choice {
-                Value::Int(int) => option.add_int_choice(int, *int),
+            option = match choice {
+                Value::Int(int) => option.add_int_choice(int.to_string(), *int),
                 Value::String(string) => option.add_string_choice(string, string),
             };
         }
@@ -371,24 +350,32 @@ fn create_option(name: &str, option_config: &CommandOption) -> CreateApplication
             .map(|&channel_type| channel_type.into())
             .collect::<Vec<ChannelType>>();
 
-        option.channel_types(&channel_types);
+        option = option.channel_types(channel_types);
     }
 
     // Add min value if it is set
     if let Some(min_value) = option_config.min_value {
-        option.min_int_value(min_value);
+        // serenity only takes unsigned integer bounds, negative bounds need the number variant
+        option = match u64::try_from(min_value) {
+            Ok(value) => option.min_int_value(value),
+            Err(_) => option.min_number_value(min_value as f64),
+        };
     }
 
     // Add max value if it is set
     if let Some(max_value) = option_config.max_value {
-        option.max_int_value(max_value);
+        // serenity only takes unsigned integer bounds, negative bounds need the number variant
+        option = match u64::try_from(max_value) {
+            Ok(value) => option.max_int_value(value),
+            Err(_) => option.max_number_value(max_value as f64),
+        };
     }
 
     // Add sub options if there are any
     if let Some(options) = &option_config.options {
         for (name, option_config) in options {
             let sub_option = create_option(name, option_config);
-            option.add_sub_option(sub_option);
+            option = option.add_sub_option(sub_option);
         }
     }
 
@@ -396,40 +383,42 @@ fn create_option(name: &str, option_config: &CommandOption) -> CreateApplication
 }
 
 /// Parse the name of a command argument given an index.
-pub fn parse_arg_name(
-    args: &[ApplicationCommandInteractionDataOption],
+pub fn parse_arg_name<'a>(
+    args: &[ResolvedOption<'a>],
     index: usize,
-) -> Result<&str, KowalskiError> {
-    let name = args.get(index).unwrap().name.as_str();
+) -> Result<&'a str, KowalskiError> {
+    let name = args.get(index).unwrap().name;
 
     Ok(name)
 }
 
 /// Parse a command argument given an index.
-pub fn parse_arg<'de, T>(
-    args: &'de [ApplicationCommandInteractionDataOption],
-    index: usize,
-) -> Result<T, KowalskiError>
+pub fn parse_arg<'a, T>(args: &[ResolvedOption<'a>], index: usize) -> Result<T, KowalskiError>
 where
-    T: Deserialize<'de>,
+    T: Deserialize<'a>,
 {
-    let value = args.get(index).unwrap().value.as_ref().unwrap();
+    let result: Result<T, ValueError> = match args.get(index).unwrap().value {
+        ResolvedValue::String(string) => {
+            T::deserialize(BorrowedStrDeserializer::<ValueError>::new(string))
+        }
+        ResolvedValue::Integer(int) => T::deserialize(int.into_deserializer()),
+        ResolvedValue::Number(number) => T::deserialize(number.into_deserializer()),
+        ResolvedValue::Boolean(boolean) => T::deserialize(boolean.into_deserializer()),
+        _ => return Err(DiscordApiError(ERR_CMD_ARGS_INVALID.to_string())),
+    };
 
-    let result = Deserialize::deserialize(value)?;
-
-    Ok(result)
+    result.map_err(|_| DiscordApiError(ERR_CMD_ARGS_INVALID.to_string()))
 }
 
 /// Parse a command argument given an index and resolve it.
-pub fn parse_arg_resolved(
-    args: &[ApplicationCommandInteractionDataOption],
+pub fn parse_arg_resolved<'a, 'b>(
+    args: &'b [ResolvedOption<'a>],
     index: usize,
-) -> Result<&ApplicationCommandInteractionDataOptionValue, KowalskiError> {
-    args.get(index)
-        .unwrap()
-        .resolved
-        .as_ref()
-        .ok_or(DiscordApiError(ERR_CMD_ARGS_INVALID.to_string()))
+) -> Result<&'b ResolvedValue<'a>, KowalskiError> {
+    match args.get(index) {
+        Some(option) if !matches!(option.value, ResolvedValue::Unresolved(_)) => Ok(&option.value),
+        _ => Err(DiscordApiError(ERR_CMD_ARGS_INVALID.to_string())),
+    }
 }
 
 #[cfg(feature = "nlp-model")]
@@ -442,9 +431,10 @@ pub async fn get_relevant_messages(
 ) -> Result<Vec<String>, KowalskiError> {
     // Get messages to analyze
     let messages = channel_id
-        .messages(&ctx.http, |builder| {
-            builder.limit(config.general.nlp_max_messages)
-        })
+        .messages(
+            &ctx.http,
+            GetMessages::new().limit(config.general.nlp_max_messages.min(100) as u8),
+        )
         .await?;
 
     let messages = messages

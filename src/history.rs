@@ -19,7 +19,7 @@ impl History {
 
     pub fn add_entry(&mut self, config: &Config, user_id: UserId, option_name: &str, entry: &str) {
         let entry = entry.trim().to_string();
-        let key = (user_id.0, option_name.to_string());
+        let key = (user_id.get(), option_name.to_string());
 
         let vector = self.histories.entry(key).or_insert(Vec::new());
 
@@ -48,7 +48,7 @@ impl History {
     }
 
     pub fn get_entries(&self, user_id: UserId, option_name: &str) -> &[String] {
-        let key = (user_id.0, option_name.to_string());
+        let key = (user_id.get(), option_name.to_string());
 
         match self.histories.get(&key) {
             Some(vector) => vector.as_slice(),

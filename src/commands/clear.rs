@@ -1,9 +1,7 @@
 use serenity::{
+    builder::GetMessages,
     client::Context,
-    model::{
-        channel::Message, interactions::application_command::ApplicationCommandInteraction,
-        Timestamp,
-    },
+    model::{application::CommandInteraction, channel::Message, Timestamp},
 };
 
 use crate::{
@@ -14,10 +12,10 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse first argument
     let count = parse_arg(options, 0)?;
@@ -32,7 +30,7 @@ pub async fn execute(
         command.channel_id.message(&ctx.http, start).await
     } else {
         // Start deleting from the interaction response
-        command.get_interaction_response(&ctx.http).await
+        command.get_response(&ctx.http).await
     };
 
     match start {
@@ -40,7 +38,7 @@ pub async fn execute(
             // Get messages to delete
             let messages = command
                 .channel_id
-                .messages(&ctx.http, |builder| builder.before(start.id).limit(count))
+                .messages(&ctx.http, GetMessages::new().before(start.id).limit(count))
                 .await?;
 
             let filtered: Vec<&Message> = messages

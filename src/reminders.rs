@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use serenity::{
+    builder::CreateMessage,
     client::Context,
     model::id::{ChannelId, GuildId, MessageId, UserId},
     prelude::Mentionable,
@@ -48,10 +49,10 @@ async fn send_reminders(ctx: &Context, database: &Database) -> Result<(), Sereni
 
         rows.iter()
             .map(|row| {
-                let guild_id = GuildId(row.get::<_, i64>(0) as u64);
-                let channel_id = ChannelId(row.get::<_, i64>(1) as u64);
-                let message_id = MessageId(row.get::<_, i64>(2) as u64);
-                let user_id = UserId(row.get::<_, i64>(3) as u64);
+                let guild_id = GuildId::new(row.get::<_, i64>(0) as u64);
+                let channel_id = ChannelId::new(row.get::<_, i64>(1) as u64);
+                let message_id = MessageId::new(row.get::<_, i64>(2) as u64);
+                let user_id = UserId::new(row.get::<_, i64>(3) as u64);
                 let content = row.get::<_, String>(4);
 
                 (guild_id, channel_id, message_id, user_id, content)
@@ -65,16 +66,15 @@ async fn send_reminders(ctx: &Context, database: &Database) -> Result<(), Sereni
         if let Some(channel) = channels.get(&channel_id) {
             let scheduled_message = channel_id.message(&ctx.http, message_id).await;
 
-            channel
-                .send_message(&ctx.http, |message| {
-                    if let Ok(scheduled_message) = scheduled_message {
-                        message.reference_message((channel_id, scheduled_message.id));
-                    }
+            let mut message = CreateMessage::new()
+                .content(user_id.mention().to_string())
+                .embed(create_embed("Reminder", &content));
 
-                    let embed = create_embed("Reminder", &content);
-                    message.content(user_id.mention()).set_embeds(vec![embed])
-                })
-                .await?;
+            if let Ok(scheduled_message) = scheduled_message {
+                message = message.reference_message((channel_id, scheduled_message.id));
+            }
+
+            channel.send_message(&ctx.http, message).await?;
         }
     }
 

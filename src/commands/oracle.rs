@@ -1,8 +1,6 @@
 use itertools::Itertools;
 use rust_bert::pipelines::conversation::ConversationManager;
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{builder::GetMessages, client::Context, model::application::CommandInteraction};
 
 use crate::{
     config::{Command, Config},
@@ -15,13 +13,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config, lock to history and model
     let (config, history_lock, model) = data!(ctx, (Config, History, Model));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse argument
     let question = parse_arg::<String>(options, 0)?;
@@ -41,7 +39,7 @@ pub async fn execute(
     // Get messages to analyze
     let messages = command
         .channel_id
-        .messages(&ctx.http, |builder| builder.limit(10))
+        .messages(&ctx.http, GetMessages::new().limit(10))
         .await?;
 
     let mut messages = messages

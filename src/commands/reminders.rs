@@ -3,18 +3,14 @@ use std::{cmp::min, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serenity::{
-    builder::CreateActionRow,
+    builder::{CreateActionRow, CreateButton, EditInteractionResponse},
     client::Context,
     model::{
+        application::{
+            ButtonStyle, {CommandInteraction, ResolvedValue as DataOptionValue},
+        },
         channel::ReactionType,
         id::{ChannelId, UserId},
-        interactions::{
-            application_command::{
-                ApplicationCommandInteraction,
-                ApplicationCommandInteractionDataOptionValue as DataOptionValue,
-            },
-            message_component::ButtonStyle,
-        },
         user::User,
     },
     prelude::Mentionable,
@@ -51,7 +47,7 @@ impl FromStr for ComponentInteractionResponse {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
@@ -62,11 +58,11 @@ pub async fn execute(
     // Get guild id
     let guild_db_id = database.get_guild(guild_id).await?;
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     let user = if !options.is_empty() {
         let user = match parse_arg_resolved(options, 0)? {
-            DataOptionValue::User(user, ..) => user,
+            DataOptionValue::User(user, ..) => *user,
             _ => unreachable!(),
         };
 
@@ -174,9 +170,10 @@ pub async fn execute(
 
         // Remove components
         command
-            .edit_original_interaction_response(&ctx.http, |response| {
-                response.components(|components| components)
-            })
+            .edit_response(
+                &ctx.http,
+                EditInteractionResponse::new().components(Vec::new()),
+            )
             .await?;
 
         Ok(())
@@ -185,7 +182,7 @@ pub async fn execute(
 
 async fn show_page(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     user: Option<&User>,
     reminders: &Vec<(ChannelId, Option<UserId>, DateTime<Utc>, String)>,
@@ -197,21 +194,16 @@ async fn show_page(
     // Get config
     let config = data!(ctx, Config);
 
-    let mut row = CreateActionRow::default();
-    row.create_button(|button| {
-        button
+    let row = CreateActionRow::Buttons(vec![
+        CreateButton::new("left")
             .emoji(ReactionType::Unicode("⬅️".to_string()))
-            .custom_id("left")
             .style(ButtonStyle::Secondary)
-            .disabled(index == 0)
-    })
-    .create_button(|button| {
-        button
+            .disabled(index == 0),
+        CreateButton::new("right")
             .emoji(ReactionType::Unicode("➡️".to_string()))
-            .custom_id("right")
             .style(ButtonStyle::Secondary)
-            .disabled(index >= count - 1)
-    });
+            .disabled(index >= count - 1),
+    ]);
 
     let title = match user {
         Some(user) => format!("Reminders of {} (Page {}/{})", user.name, index + 1, count),
@@ -262,11 +254,11 @@ async fn show_page(
     .await?;
 
     // Get the message
-    let message = command.get_interaction_response(&ctx.http).await?;
+    let message = command.get_response(&ctx.http).await?;
     // Get the interaction response
     let interaction = message
-        .await_component_interaction(&ctx)
-        .author_id(command.user.id.0)
+        .await_component_interaction(&ctx.shard)
+        .author_id(command.user.id)
         .timeout(timeout)
         .await;
     let response = match interaction {

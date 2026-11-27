@@ -2,9 +2,9 @@ use itertools::Itertools;
 use serenity::{
     client::Context,
     model::{
+        application::CommandInteraction,
         channel::ReactionType,
         id::{ChannelId, EmojiId, MessageId, RoleId},
-        interactions::application_command::ApplicationCommandInteraction,
     },
     prelude::Mentionable,
 };
@@ -16,7 +16,7 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
@@ -46,14 +46,14 @@ pub async fn execute(
         let mut roles = Vec::new();
 
         for row in rows {
-            let channel_id = ChannelId(row.get::<_, i64>(0) as u64);
-            let message_id = MessageId(row.get::<_, i64>(1) as u64);
+            let channel_id = ChannelId::new(row.get::<_, i64>(0) as u64);
+            let message_id = MessageId::new(row.get::<_, i64>(1) as u64);
             let unicode: Option<String> = row.get(2);
             let guild_emoji: Option<i64> = row.get(3);
             let emoji = match (unicode, guild_emoji) {
                 (Some(string), _) => ReactionType::Unicode(string),
                 (_, Some(id)) => {
-                    let emoji = guild_id.emoji(&ctx.http, EmojiId(id as u64)).await?;
+                    let emoji = guild_id.emoji(&ctx.http, EmojiId::new(id as u64)).await?;
 
                     ReactionType::Custom {
                         animated: emoji.animated,
@@ -63,7 +63,7 @@ pub async fn execute(
                 }
                 _ => unreachable!(),
             };
-            let role_id = RoleId(row.get::<_, i64>(4) as u64);
+            let role_id = RoleId::new(row.get::<_, i64>(4) as u64);
             let slots: Option<i32> = row.get(5);
 
             roles.push((channel_id, message_id, emoji, role_id, slots));

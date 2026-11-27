@@ -19,7 +19,7 @@ pub async fn guild_emojis_update(
     let database = data!(ctx, Database);
 
     // Get guild id
-    let guild_db_id = guild_id.0 as i64;
+    let guild_db_id = guild_id.get() as i64;
 
     // Get all emojis tracked by the database for this guild
     let emoji_ids: Vec<_> = {
@@ -32,14 +32,14 @@ pub async fn guild_emojis_update(
             .await?;
 
         rows.iter()
-            .map(|row| EmojiId(row.get::<_, i64>(0) as u64))
+            .map(|row| EmojiId::new(row.get::<_, i64>(0) as u64))
             .collect()
     };
 
     for emoji_id in emoji_ids {
         // Check whether emoji still exists
         if !current_state.contains_key(&emoji_id) {
-            let emoji_db_id = emoji_id.0 as i64;
+            let emoji_db_id = emoji_id.get() as i64;
 
             // Delete the emoji
             database

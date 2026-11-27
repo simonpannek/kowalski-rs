@@ -9,8 +9,8 @@ pub async fn channel_delete(ctx: &Context, channel: &GuildChannel) -> Result<(),
     let database = data!(ctx, Database);
 
     // Get guild and channel ids
-    let guild_db_id = channel.guild_id.0 as i64;
-    let channel_db_id = channel.id.0 as i64;
+    let guild_db_id = channel.guild_id.get() as i64;
+    let channel_db_id = channel.id.get() as i64;
 
     database
         .client

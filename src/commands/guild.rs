@@ -6,16 +6,16 @@ use std::{
 
 use serde_json::json;
 use serenity::{
-    builder::CreateActionRow,
+    builder::{
+        CreateActionRow, CreateButton, CreateInvite, EditGuild, EditInteractionResponse, EditRole,
+    },
     client::Context,
     http::Http,
     model::{
+        application::{ButtonStyle, CommandInteraction},
         channel::{ChannelType, ReactionType},
         guild::PartialGuild,
         id::GuildId,
-        interactions::{
-            application_command::ApplicationCommandInteraction, message_component::ButtonStyle,
-        },
         invite::RichInvite,
         Permissions,
     },
@@ -92,13 +92,13 @@ impl FromStr for ComponentInteractionResponse {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
     let (config, database) = data!(ctx, (Config, Database));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse argument
     let action = Action::from_str(parse_arg(options, 0)?).unwrap();
@@ -151,7 +151,7 @@ pub async fn execute(
                 .query("SELECT guild FROM owned_guilds", &[])
                 .await?
                 .iter()
-                .map(|row| GuildId(row.get::<_, i64>(0) as u64))
+                .map(|row| GuildId::new(row.get::<_, i64>(0) as u64))
                 .collect();
 
             if owned.is_empty() {
@@ -204,9 +204,10 @@ pub async fn execute(
 
                 // Remove components
                 command
-                    .edit_original_interaction_response(&ctx.http, |response| {
-                        response.components(|components| components)
-                    })
+                    .edit_response(
+                        &ctx.http,
+                        EditInteractionResponse::new().components(Vec::new()),
+                    )
                     .await?;
 
                 Ok(())
@@ -217,7 +218,7 @@ pub async fn execute(
 
 async fn show_guild(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     guilds: &Vec<GuildId>,
     index: usize,
@@ -234,54 +235,37 @@ async fn show_guild(
     let invite = get_invite(ctx, &partial_guild).await?;
 
     // Create action rows
-    let mut row1 = CreateActionRow::default();
-    let mut row2 = CreateActionRow::default();
-    row1.create_button(|button| {
-        button
+    let row1 = CreateActionRow::Buttons(vec![
+        CreateButton::new("left")
             .emoji(ReactionType::Unicode("⬅️".to_string()))
-            .custom_id("left")
             .style(ButtonStyle::Secondary)
-            .disabled(index == 0)
-    })
-    .create_button(|button| {
-        button
-            .label("Join Server")
-            .url(invite.url())
-            .style(ButtonStyle::Link)
-    })
-    .create_button(|button| {
-        button
+            .disabled(index == 0),
+        CreateButton::new_link(invite.url()).label("Join Server"),
+        CreateButton::new("delete")
             .label("Delete Server")
-            .custom_id("delete")
-            .style(ButtonStyle::Secondary)
-    })
-    .create_button(|button| {
-        button
+            .style(ButtonStyle::Secondary),
+        CreateButton::new("right")
             .emoji(ReactionType::Unicode("➡️".to_string()))
-            .custom_id("right")
             .style(ButtonStyle::Secondary)
-            .disabled(index >= guilds.len() - 1)
-    });
-    row2.create_button(|button| {
-        button
+            .disabled(index >= guilds.len() - 1),
+    ]);
+    let row2 = CreateActionRow::Buttons(vec![
+        CreateButton::new("get_admin")
             .label("Get Admin")
-            .custom_id("get_admin")
-            .style(ButtonStyle::Secondary)
-    })
-    .create_button(|button| {
-        button
+            .style(ButtonStyle::Secondary),
+        CreateButton::new("remove_admin")
             .label("Remove Admin")
-            .custom_id("remove_admin")
-            .style(ButtonStyle::Secondary)
-    })
-    .create_button(|button| {
-        button
+            .style(ButtonStyle::Secondary),
+        CreateButton::new("ownership")
             .label("Transfer Ownership")
-            .custom_id("ownership")
-            .style(ButtonStyle::Secondary)
-    });
+            .style(ButtonStyle::Secondary),
+    ]);
 
-    let guild = partial_guild.id.to_guild_cached(&ctx.cache);
+    // Clone the guild so the cache lock is not held across awaits
+    let guild = partial_guild
+        .id
+        .to_guild_cached(&ctx.cache)
+        .map(|guild| guild.clone());
 
     // Send response
     send_response_complex(
@@ -295,8 +279,10 @@ async fn show_guild(
                 match &guild {
                     Some(guild) => (
                         guild.member_count.to_string(),
-                        guild.premium_subscription_count.to_string(),
-                        format!("Tier {}", guild.premium_tier.num()),
+                        guild
+                            .premium_subscription_count
+                            .map_or("unknown".to_string(), |count| count.to_string()),
+                        format!("Tier {}", u8::from(guild.premium_tier)),
                         guild.joined_at.to_string(),
                     ),
                     None => (
@@ -320,11 +306,11 @@ async fn show_guild(
     .await?;
 
     // Get the message
-    let message = command.get_interaction_response(&ctx.http).await?;
+    let message = command.get_response(&ctx.http).await?;
     // Get the interaction response
     let interaction = message
-        .await_component_interaction(&ctx)
-        .author_id(command.user.id.0)
+        .await_component_interaction(&ctx.shard)
+        .author_id(command.user.id)
         .timeout(timeout)
         .await;
     let response = match interaction {
@@ -339,7 +325,7 @@ async fn show_guild(
 
 async fn guild_action(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     config: &Config,
     database: &Database,
@@ -386,7 +372,7 @@ async fn guild_action(
                     let member = partial_guild.member(&ctx.http, command.user.id).await;
 
                     match member {
-                        Ok(mut member) => {
+                        Ok(member) => {
                             // Get an admin role
                             let admin = {
                                 let role = partial_guild
@@ -400,10 +386,12 @@ async fn guild_action(
                                     Some(role) => role,
                                     None => {
                                         partial_guild
-                                            .create_role(&ctx.http, |role| {
-                                                role.name("Kowalski Admin")
-                                                    .permissions(Permissions::ADMINISTRATOR)
-                                            })
+                                            .create_role(
+                                                &ctx.http,
+                                                EditRole::new()
+                                                    .name("Kowalski Admin")
+                                                    .permissions(Permissions::ADMINISTRATOR),
+                                            )
                                             .await?
                                     }
                                 }
@@ -440,7 +428,7 @@ async fn guild_action(
                     let member = partial_guild.member(&ctx.http, command.user.id).await;
 
                     match member {
-                        Ok(mut member) => {
+                        Ok(member) => {
                             // Get admin roles of user (if roles are not in the cache, remove all roles of the user)
                             let roles = member
                                 .roles(&ctx.cache).map(|roles| roles
@@ -480,7 +468,7 @@ async fn guild_action(
                 ComponentInteractionResponse::Ownership => {
                     // Transfer ownership
                     partial_guild
-                        .edit(&ctx.http, |guild| guild.owner(&command.user))
+                        .edit(&ctx.http, EditGuild::new().owner(command.user.id))
                         .await?;
 
                     if partial_guild.owner_id == command.user.id {
@@ -562,7 +550,7 @@ async fn get_invite(ctx: &Context, guild: &PartialGuild) -> Result<RichInvite, K
 
     match invite_channel {
         Some(channel) => Ok(channel
-            .create_invite(&ctx.http, |invite| invite.max_age(60))
+            .create_invite(&ctx.http, CreateInvite::new().max_age(60))
             .await?),
         None => Err(DiscordApiError(
             "Couldn't find an invite channel".to_string(),

@@ -307,11 +307,11 @@ impl Database {
             ON CONFLICT
             DO NOTHING
             ",
-                &[&(guild_id.0 as i64)],
+                &[&(guild_id.get() as i64)],
             )
             .await?;
 
-        Ok(guild_id.0 as i64)
+        Ok(guild_id.get() as i64)
     }
 
     /// Gets the id of a user given the GuildId and UserId object.
@@ -328,11 +328,11 @@ impl Database {
             ON CONFLICT
             DO NOTHING
             ",
-                &[&guild_db_id, &(user_id.0 as i64)],
+                &[&guild_db_id, &(user_id.get() as i64)],
             )
             .await?;
 
-        Ok(user_id.0 as i64)
+        Ok(user_id.get() as i64)
     }
 
     /// Gets the id of a role given the GuildId and RoleId object.
@@ -349,11 +349,11 @@ impl Database {
             ON CONFLICT
             DO NOTHING
             ",
-                &[&guild_db_id, &(role_id.0 as i64)],
+                &[&guild_db_id, &(role_id.get() as i64)],
             )
             .await?;
 
-        Ok(role_id.0 as i64)
+        Ok(role_id.get() as i64)
     }
 
     /// Gets the id of a channel given the GuildId and ChannelId object.
@@ -374,11 +374,11 @@ impl Database {
             ON CONFLICT
             DO NOTHING
             ",
-                &[&guild_db_id, &(channel_id.0 as i64)],
+                &[&guild_db_id, &(channel_id.get() as i64)],
             )
             .await?;
 
-        Ok(channel_id.0 as i64)
+        Ok(channel_id.get() as i64)
     }
 
     /// Gets the id of a message given the GuildId and MessageId object.
@@ -401,11 +401,11 @@ impl Database {
             ON CONFLICT
             DO NOTHING
             ",
-                &[&guild_db_id, &channel_db_id, &(message_id.0 as i64)],
+                &[&guild_db_id, &channel_db_id, &(message_id.get() as i64)],
             )
             .await?;
 
-        Ok(message_id.0 as i64)
+        Ok(message_id.get() as i64)
     }
 
     /// Gets the id of an emoji given the reaction type.
@@ -438,7 +438,7 @@ impl Database {
                         UNION ALL
                         SELECT * FROM new_row
                         ",
-                        &[&guild_db_id, &(emoji_id.0 as i64)],
+                        &[&guild_db_id, &(emoji_id.get() as i64)],
                     )
                     .await?
             }

@@ -1,14 +1,12 @@
 use std::{cmp::min, str::FromStr, time::Duration};
 
 use serenity::{
-    builder::CreateActionRow,
+    builder::{CreateActionRow, CreateButton, EditInteractionResponse},
     client::Context,
     model::{
+        application::{ButtonStyle, CommandInteraction},
         channel::ReactionType,
         id::UserId,
-        interactions::{
-            application_command::ApplicationCommandInteraction, message_component::ButtonStyle,
-        },
     },
     prelude::Mentionable,
 };
@@ -43,7 +41,7 @@ impl FromStr for ComponentInteractionResponse {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
@@ -77,7 +75,7 @@ pub async fn execute(
                 let downvotes: Option<i64> = row.get(2);
 
                 (
-                    UserId(user as u64),
+                    UserId::new(user as u64),
                     upvotes.unwrap_or_default(),
                     downvotes.unwrap_or_default(),
                 )
@@ -121,9 +119,10 @@ pub async fn execute(
 
         // Remove components
         command
-            .edit_original_interaction_response(&ctx.http, |response| {
-                response.components(|components| components)
-            })
+            .edit_response(
+                &ctx.http,
+                EditInteractionResponse::new().components(Vec::new()),
+            )
             .await?;
 
         Ok(())
@@ -132,7 +131,7 @@ pub async fn execute(
 
 async fn show_page(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     top: &Vec<(UserId, i64, i64)>,
     index: usize,
@@ -141,21 +140,16 @@ async fn show_page(
     rank_titles: &Vec<String>,
     timeout: Duration,
 ) -> Result<Option<ComponentInteractionResponse>, KowalskiError> {
-    let mut row = CreateActionRow::default();
-    row.create_button(|button| {
-        button
+    let row = CreateActionRow::Buttons(vec![
+        CreateButton::new("left")
             .emoji(ReactionType::Unicode("⬅️".to_string()))
-            .custom_id("left")
             .style(ButtonStyle::Secondary)
-            .disabled(index == 0)
-    })
-    .create_button(|button| {
-        button
+            .disabled(index == 0),
+        CreateButton::new("right")
             .emoji(ReactionType::Unicode("➡️".to_string()))
-            .custom_id("right")
             .style(ButtonStyle::Secondary)
-            .disabled(index >= count - 1)
-    });
+            .disabled(index >= count - 1),
+    ]);
 
     // Send response
     send_response_complex(
@@ -205,11 +199,11 @@ async fn show_page(
     .await?;
 
     // Get the message
-    let message = command.get_interaction_response(&ctx.http).await?;
+    let message = command.get_response(&ctx.http).await?;
     // Get the interaction response
     let interaction = message
-        .await_component_interaction(&ctx)
-        .author_id(command.user.id.0)
+        .await_component_interaction(&ctx.shard)
+        .author_id(command.user.id)
         .timeout(timeout)
         .await;
     let response = match interaction {

@@ -1,6 +1,4 @@
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{client::Context, model::application::CommandInteraction};
 
 use crate::{
     config::{Command, Config},
@@ -12,13 +10,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and lock to history
     let (config, history_lock) = data!(ctx, (Config, History));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let title_name = parse_arg_name(options, 0)?;

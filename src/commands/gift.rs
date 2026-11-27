@@ -2,9 +2,7 @@ use std::{cmp::min, time::Duration};
 
 use serenity::{
     client::Context,
-    model::interactions::application_command::{
-        ApplicationCommandInteraction, ApplicationCommandInteractionDataOptionValue::User,
-    },
+    model::application::{CommandInteraction, ResolvedValue::User},
     prelude::Mentionable,
 };
 
@@ -19,13 +17,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
     let (config, database) = data!(ctx, (Config, Database));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let user = match parse_arg_resolved(options, 0)? {

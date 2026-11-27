@@ -2,11 +2,8 @@ use std::time::Duration;
 
 use serenity::{
     client::Context,
-    model::{
-        gateway::{Activity, Ready},
-        id::GuildId,
-        interactions::application_command::ApplicationCommand,
-    },
+    gateway::ActivityData,
+    model::{application::Command, gateway::Ready, id::GuildId},
 };
 use tracing::info;
 
@@ -25,8 +22,7 @@ pub async fn ready(ctx: &Context, rdy: Ready) {
     info!("{}", INFO_CONNECTED);
 
     // Set the bot status
-    let activity = Activity::listening("reactions");
-    ctx.set_activity(activity).await;
+    ctx.set_activity(Some(ActivityData::listening("reactions")));
 
     // Repeatedly check for reminders
     check_reminders(ctx.clone(), Duration::from_secs(60));
@@ -51,23 +47,20 @@ async fn setup_commands(ctx: &Context, _rdy: Ready) {
     info!("{}", INFO_CMD_MODULE);
 }
 
-async fn create_global_commands(ctx: &Context, config: &Config) -> Vec<ApplicationCommand> {
+async fn create_global_commands(ctx: &Context, config: &Config) -> Vec<Command> {
     // Get commands without a module
     let filtered = config
         .commands
         .iter()
         .filter(|(_, options)| options.module.is_none());
 
-    ApplicationCommand::set_global_application_commands(&ctx.http, |commands| {
-        for (name, options) in filtered {
-            let command = create_command(name, options);
-            commands.add_application_command(command);
-        }
+    let commands = filtered
+        .map(|(name, options)| create_command(name, options))
+        .collect();
 
-        commands
-    })
-    .await
-    .expect(ERR_CMD_CREATION)
+    Command::set_global_commands(&ctx.http, commands)
+        .await
+        .expect(ERR_CMD_CREATION)
 }
 
 async fn create_module_commands(ctx: &Context, config: &Config, database: &Database) {
@@ -78,7 +71,7 @@ async fn create_module_commands(ctx: &Context, config: &Config, database: &Datab
         .expect(ERR_DB_QUERY);
 
     for row in modules {
-        let guild = GuildId(row.get::<_, i64>(0) as u64);
+        let guild = GuildId::new(row.get::<_, i64>(0) as u64);
         let status: ModuleStatus = row.get(1);
 
         create_module_command(ctx, config, guild, &status).await

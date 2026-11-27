@@ -1,7 +1,6 @@
 use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-    model::interactions::application_command::ApplicationCommandInteractionDataOptionValue::Role,
-    prelude::Mentionable,
+    client::Context, model::application::CommandInteraction,
+    model::application::ResolvedValue::Role, prelude::Mentionable,
 };
 
 use crate::{
@@ -14,13 +13,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
     let database = data!(ctx, Database);
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse first argument
     let role = match parse_arg_resolved(options, 0)? {

@@ -3,10 +3,7 @@ use std::{collections::HashMap, error::Error, sync::Arc};
 use linked_hash_map::LinkedHashMap;
 use serde::Deserialize;
 use serenity::{
-    model::{
-        channel::ChannelType, interactions::application_command::ApplicationCommandOptionType,
-        Permissions,
-    },
+    model::{application::CommandOptionType, channel::ChannelType, Permissions},
     prelude::TypeMapKey,
 };
 use strum_macros::{EnumIter, EnumString};
@@ -173,19 +170,19 @@ impl TypeMapKey for Config {
     type Value = Arc<Config>;
 }
 
-impl Into<ApplicationCommandOptionType> for OptionType {
-    fn into(self) -> ApplicationCommandOptionType {
+impl Into<CommandOptionType> for OptionType {
+    fn into(self) -> CommandOptionType {
         match self {
-            OptionType::SubCommand => ApplicationCommandOptionType::SubCommand,
-            OptionType::SubCommandGroup => ApplicationCommandOptionType::SubCommandGroup,
-            OptionType::String => ApplicationCommandOptionType::String,
-            OptionType::Integer => ApplicationCommandOptionType::Integer,
-            OptionType::Boolean => ApplicationCommandOptionType::Boolean,
-            OptionType::User => ApplicationCommandOptionType::User,
-            OptionType::Channel => ApplicationCommandOptionType::Channel,
-            OptionType::Role => ApplicationCommandOptionType::Role,
-            OptionType::Mentionable => ApplicationCommandOptionType::Mentionable,
-            OptionType::Number => ApplicationCommandOptionType::Number,
+            OptionType::SubCommand => CommandOptionType::SubCommand,
+            OptionType::SubCommandGroup => CommandOptionType::SubCommandGroup,
+            OptionType::String => CommandOptionType::String,
+            OptionType::Integer => CommandOptionType::Integer,
+            OptionType::Boolean => CommandOptionType::Boolean,
+            OptionType::User => CommandOptionType::User,
+            OptionType::Channel => CommandOptionType::Channel,
+            OptionType::Role => CommandOptionType::Role,
+            OptionType::Mentionable => CommandOptionType::Mentionable,
+            OptionType::Number => CommandOptionType::Number,
         }
     }
 }
@@ -204,7 +201,7 @@ impl Into<ChannelType> for Channel {
             Channel::Stage => ChannelType::Stage,
             Channel::Directory => ChannelType::Directory,
             Channel::Forum => ChannelType::Forum,
-            Channel::Unknown => ChannelType::Unknown,
+            Channel::Unknown => ChannelType::Unknown(u8::MAX),
         }
     }
 }

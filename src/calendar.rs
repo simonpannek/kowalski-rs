@@ -41,7 +41,7 @@ async fn events(ctx: &State<Context>, id: String) -> Option<String> {
             .await
             .unwrap_or_default();
 
-        row.map(|row| GuildId(row.get::<_, i64>(0) as u64))
+        row.map(|row| GuildId::new(row.get::<_, i64>(0) as u64))
     };
 
     const FORMAT: &str = "%Y%m%dT%H%M%SZ";
@@ -52,7 +52,7 @@ async fn events(ctx: &State<Context>, id: String) -> Option<String> {
             let mut calendar = ICalendar::new("2.0", "ics-rs");
             for event in events {
                 let mut ics_event = Event::new(
-                    event.id.0.to_string(),
+                    event.id.get().to_string(),
                     Utc::now().format(FORMAT).to_string(),
                 );
 

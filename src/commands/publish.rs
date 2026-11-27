@@ -4,9 +4,7 @@ use std::{
 };
 
 use rand::Rng;
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{client::Context, model::application::CommandInteraction};
 
 use crate::{
     config::{Command, Config},
@@ -48,13 +46,13 @@ impl FromStr for Action {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
     let (config, database) = data!(ctx, (Config, Database));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let action = Action::from_str(parse_arg(options, 0)?).unwrap();

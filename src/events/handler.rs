@@ -4,11 +4,11 @@ use serenity::{
     async_trait,
     client::{Context, EventHandler},
     model::{
-        channel::{GuildChannel, Reaction},
+        application::Interaction,
+        channel::{GuildChannel, Message, Reaction},
         gateway::Ready,
         guild::{Emoji, Guild, Member, Role, UnavailableGuild},
         id::{ChannelId, EmojiId, GuildId, MessageId, RoleId},
-        interactions::Interaction,
         user::User,
     },
 };
@@ -33,8 +33,13 @@ pub struct Handler;
 
 #[async_trait]
 impl EventHandler for Handler {
-    async fn channel_delete(&self, ctx: Context, channel: &GuildChannel) {
-        channel_delete(&ctx, channel).await.unwrap()
+    async fn channel_delete(
+        &self,
+        ctx: Context,
+        channel: GuildChannel,
+        _messages: Option<Vec<Message>>,
+    ) {
+        channel_delete(&ctx, &channel).await.unwrap()
     }
 
     async fn guild_delete(&self, ctx: Context, incomplete: UnavailableGuild, full: Option<Guild>) {

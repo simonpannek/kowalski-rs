@@ -5,9 +5,7 @@ use std::{
 
 use serenity::{
     client::Context,
-    model::interactions::application_command::{
-        ApplicationCommandInteraction, ApplicationCommandInteractionDataOptionValue::Channel,
-    },
+    model::application::{CommandInteraction, ResolvedValue::Channel},
     prelude::Mentionable,
 };
 
@@ -51,13 +49,13 @@ impl FromStr for Action {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
     let database = data!(ctx, Database);
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let action = Action::from_str(parse_arg(options, 0)?).unwrap();

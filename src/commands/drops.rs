@@ -1,7 +1,7 @@
 use itertools::Itertools;
 use serenity::{
     client::Context,
-    model::{id::ChannelId, interactions::application_command::ApplicationCommandInteraction},
+    model::{application::CommandInteraction, id::ChannelId},
     prelude::Mentionable,
 };
 
@@ -11,7 +11,7 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
@@ -33,7 +33,7 @@ pub async fn execute(
             .await?;
 
         rows.iter()
-            .map(|row| ChannelId(row.get::<_, i64>(0) as u64))
+            .map(|row| ChannelId::new(row.get::<_, i64>(0) as u64))
             .collect()
     };
 

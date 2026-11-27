@@ -1,11 +1,9 @@
 use serenity::{
-    client::Context,
-    model::interactions::{
-        application_command::{ApplicationCommandInteraction, ApplicationCommandOptionType},
-        autocomplete::AutocompleteInteraction,
-        message_component::MessageComponentInteraction,
-        Interaction, InteractionResponseType,
+    builder::{
+        CreateAutocompleteResponse, CreateInteractionResponse, CreateInteractionResponseMessage,
     },
+    client::Context,
+    model::application::{CommandInteraction, ComponentInteraction, Interaction},
 };
 use tracing::error;
 
@@ -25,7 +23,7 @@ use crate::{
 
 pub async fn interaction_create(ctx: &Context, interaction: Interaction) {
     match interaction {
-        Interaction::ApplicationCommand(interaction) => {
+        Interaction::Command(interaction) => {
             if let Err(why) = execute_command(ctx, &interaction).await {
                 send_failure(ctx, &interaction, ERR_USER_TITLE, ERR_USER_EXECUTION_FAILED).await;
                 error!("{}: {:?}", ERR_CMD_EXECUTION, why);
@@ -36,7 +34,7 @@ pub async fn interaction_create(ctx: &Context, interaction: Interaction) {
                 error!("{}: {:?}", ERR_AUTOCOMPLETE, why);
             }
         }
-        Interaction::MessageComponent(interaction) => {
+        Interaction::Component(interaction) => {
             if let Err(why) = answer_message_component(ctx, interaction).await {
                 error!("{}: {:?}", ERR_MESSAGE_COMPONENT, why);
             }
@@ -45,15 +43,13 @@ pub async fn interaction_create(ctx: &Context, interaction: Interaction) {
     }
 }
 
-async fn execute_command(
-    ctx: &Context,
-    command: &ApplicationCommandInteraction,
-) -> Result<(), KowalskiError> {
+async fn execute_command(ctx: &Context, command: &CommandInteraction) -> Result<(), KowalskiError> {
     // Add thinking modal
     command
-        .create_interaction_response(&ctx.http, |response| {
-            response.kind(InteractionResponseType::DeferredChannelMessageWithSource)
-        })
+        .create_response(
+            &ctx.http,
+            CreateInteractionResponse::Defer(CreateInteractionResponseMessage::new()),
+        )
         .await?;
 
     // Get config and credits
@@ -69,7 +65,7 @@ async fn execute_command(
 
     // Check if the user is a owner if the comment requires it to be one
     if command_config.owner.unwrap_or_default() {
-        if !config.general.owners.contains(&command.user.id.0) {
+        if !config.general.owners.contains(&command.user.id.get()) {
             can_execute = false;
         }
     }
@@ -104,7 +100,11 @@ async fn execute_command(
     let cooldown = {
         let mut credits = credits_lock.write().await;
 
-        credits.add_credits(&config, command.user.id.0, command_config.cost.unwrap_or(3))
+        credits.add_credits(
+            &config,
+            command.user.id.get(),
+            command_config.cost.unwrap_or(3),
+        )
     };
 
     // Check for cooldown
@@ -182,7 +182,7 @@ async fn execute_command(
 
 async fn answer_autocomplete(
     ctx: &Context,
-    autocomplete: &AutocompleteInteraction,
+    autocomplete: &CommandInteraction,
 ) -> Result<(), KowalskiError> {
     // Get read access to the history
     let (config, history_lock) = data!(ctx, (Config, History));
@@ -190,22 +190,13 @@ async fn answer_autocomplete(
     // Get user, option name and the content written by the user
     let user = autocomplete.user.id;
     let (option_name, written) = {
-        // Get the last option the user currently is typing
-        let option = {
-            let options = &autocomplete.data.options;
-            let mut last = options.last().unwrap();
-
-            while let ApplicationCommandOptionType::SubCommand = last.kind {
-                last = last.options.last().unwrap();
-            }
-
-            last
+        // Get the option the user is currently typing (searches sub commands as well)
+        let option = match autocomplete.data.autocomplete() {
+            Some(option) => option,
+            None => return Ok(()),
         };
 
-        let option_name = &option.name;
-        let written = option.value.as_ref().unwrap();
-
-        (option_name, written)
+        (option.name, option.value)
     };
 
     let choices: Vec<String> = {
@@ -214,27 +205,22 @@ async fn answer_autocomplete(
         history
             .get_entries(user, option_name)
             .iter()
-            .filter(|choice| {
-                choice
-                    .to_lowercase()
-                    .starts_with(&written.as_str().unwrap().to_lowercase())
-            })
+            .filter(|choice| choice.to_lowercase().starts_with(&written.to_lowercase()))
             .cloned()
             .take(config.general.autocomplete_size)
             .collect()
     };
 
-    autocomplete
-        .create_autocomplete_response(&ctx, |response| {
-            for choice in choices {
-                // Choices can have a maximum length of 100 characters
-                if choice.len() <= 100 {
-                    response.add_string_choice(&choice, &choice);
-                }
-            }
+    let mut response = CreateAutocompleteResponse::new();
+    for choice in choices {
+        // Choices can have a maximum length of 100 characters
+        if choice.len() <= 100 {
+            response = response.add_string_choice(&choice, &choice);
+        }
+    }
 
-            response
-        })
+    autocomplete
+        .create_response(&ctx.http, CreateInteractionResponse::Autocomplete(response))
         .await?;
 
     Ok(())
@@ -242,12 +228,10 @@ async fn answer_autocomplete(
 
 async fn answer_message_component(
     ctx: &Context,
-    message_component: MessageComponentInteraction,
+    message_component: ComponentInteraction,
 ) -> Result<(), KowalskiError> {
     message_component
-        .create_interaction_response(&ctx.http, |response| {
-            response.kind(InteractionResponseType::DeferredUpdateMessage)
-        })
+        .create_response(&ctx.http, CreateInteractionResponse::Acknowledge)
         .await?;
 
     Ok(())

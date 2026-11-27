@@ -1,12 +1,12 @@
 use std::time::Duration;
 
 use serenity::{
-    builder::CreateActionRow,
+    builder::{CreateActionRow, CreateButton, CreateMessage, EditMessage},
     client::Context,
     model::{
+        application::ButtonStyle,
         guild::Member,
         id::{ChannelId, GuildId},
-        interactions::message_component::ButtonStyle,
         user::User,
     },
     prelude::Mentionable,
@@ -30,8 +30,8 @@ pub async fn guild_member_removal(
     let (config, database) = data!(ctx, (Config, Database));
 
     // Get guild and user ids
-    let guild_db_id = guild_id.0 as i64;
-    let user_db_id = user.id.0 as i64;
+    let guild_db_id = guild_id.get() as i64;
+    let user_db_id = user.id.get() as i64;
 
     // Get guild status
     let status = database
@@ -64,7 +64,7 @@ pub async fn guild_member_removal(
                 )
                 .await?;
 
-            row.map(|row| ChannelId(row.get::<_, i64>(0) as u64))
+            row.map(|row| ChannelId::new(row.get::<_, i64>(0) as u64))
         };
 
         if let Some(channel) = channel {
@@ -104,13 +104,9 @@ pub async fn guild_member_removal(
             );
 
             // Create action row
-            let mut row = CreateActionRow::default();
-            row.create_button(|button| {
-                button
-                    .label("Pick up the score")
-                    .custom_id("pick up")
-                    .style(ButtonStyle::Primary)
-            });
+            let row = CreateActionRow::Buttons(vec![CreateButton::new("pick up")
+                .label("Pick up the score")
+                .style(ButtonStyle::Primary)]);
 
             // Create embed
             let embed = create_embed(
@@ -123,11 +119,10 @@ pub async fn guild_member_removal(
 
             // Send embed
             let mut message = channel
-                .send_message(&ctx.http, |message| {
-                    message
-                        .set_embeds(vec![embed])
-                        .components(|components| components.set_action_rows(vec![row]))
-                })
+                .send_message(
+                    &ctx.http,
+                    CreateMessage::new().embed(embed).components(vec![row]),
+                )
                 .await?;
 
             let interaction = message
@@ -164,11 +159,10 @@ pub async fn guild_member_removal(
                     );
 
                     message
-                        .edit(&ctx.http, |message| {
-                            message
-                                .components(|components| components.set_action_rows(vec![]))
-                                .set_embeds(vec![embed])
-                        })
+                        .edit(
+                            &ctx.http,
+                            EditMessage::new().components(Vec::new()).embed(embed),
+                        )
                         .await?;
                 }
                 None => {
@@ -176,11 +170,10 @@ pub async fn guild_member_removal(
                         create_embed(&title, "No one has picked up the reactions in time :(");
 
                     message
-                        .edit(&ctx.http, |message| {
-                            message
-                                .components(|components| components.set_action_rows(vec![]))
-                                .set_embeds(vec![embed])
-                        })
+                        .edit(
+                            &ctx.http,
+                            EditMessage::new().components(Vec::new()).embed(embed),
+                        )
                         .await?;
                 }
             };

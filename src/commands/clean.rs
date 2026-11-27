@@ -3,8 +3,8 @@ use std::time::Duration;
 use serenity::{
     client::Context,
     model::{
+        application::CommandInteraction,
         id::{ChannelId, GuildId, MessageId, RoleId, UserId},
-        interactions::application_command::ApplicationCommandInteraction,
     },
 };
 
@@ -18,7 +18,7 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
@@ -60,7 +60,7 @@ pub async fn execute(
 }
 
 macro_rules! get_guild_ids {
-    ($database:expr, $guild_id:expr, $table_name:expr, $parameter_name:expr, $object:expr) => {{
+    ($database:expr, $guild_id:expr, $table_name:expr, $parameter_name:expr, $object:ty) => {{
         let rows = $database
             .client
             .query(
@@ -68,13 +68,13 @@ macro_rules! get_guild_ids {
                     "SELECT {} FROM {} WHERE guild = $1",
                     $parameter_name, $table_name
                 ),
-                &[&($guild_id.0 as i64)],
+                &[&($guild_id.get() as i64)],
             )
             .await
             .unwrap();
 
         rows.iter()
-            .map(|row| $object(row.get::<_, i64>(0) as u64))
+            .map(|row| <$object>::new(row.get::<_, i64>(0) as u64))
             .collect()
     }};
 }
@@ -92,7 +92,7 @@ async fn clean_database(ctx: &Context) {
             .unwrap();
 
         rows.iter()
-            .map(|row| GuildId(row.get::<_, i64>(0) as u64))
+            .map(|row| GuildId::new(row.get::<_, i64>(0) as u64))
             .collect()
     };
 
@@ -120,7 +120,7 @@ async fn clean_database(ctx: &Context) {
                             .client
                             .execute(
                                 "DELETE FROM users WHERE guild = $1 AND \"user\" = $2",
-                                &[&(guild_id.0 as i64), &(user_id.0 as i64)],
+                                &[&(guild_id.get() as i64), &(user_id.get() as i64)],
                             )
                             .await
                             .unwrap();
@@ -134,7 +134,7 @@ async fn clean_database(ctx: &Context) {
                             .client
                             .execute(
                                 "DELETE FROM channels WHERE guild = $1 AND channel = $2",
-                                &[&(guild_id.0 as i64), &(channel_id.0 as i64)],
+                                &[&(guild_id.get() as i64), &(channel_id.get() as i64)],
                             )
                             .await
                             .unwrap();
@@ -148,7 +148,7 @@ async fn clean_database(ctx: &Context) {
                             .client
                             .execute(
                                 "DELETE FROM roles WHERE guild = $1 AND role = $2",
-                                &[&(guild_id.0 as i64), &(role_id.0 as i64)],
+                                &[&(guild_id.get() as i64), &(role_id.get() as i64)],
                             )
                             .await
                             .unwrap();
@@ -161,7 +161,7 @@ async fn clean_database(ctx: &Context) {
                         .client
                         .query(
                             "SELECT channel, message FROM messages WHERE guild = $1",
-                            &[&(guild_id.0 as i64)],
+                            &[&(guild_id.get() as i64)],
                         )
                         .await
                         .unwrap();
@@ -169,8 +169,8 @@ async fn clean_database(ctx: &Context) {
                     rows.iter()
                         .map(|row| {
                             (
-                                ChannelId(row.get::<_, i64>(0) as u64),
-                                MessageId(row.get::<_, i64>(1) as u64),
+                                ChannelId::new(row.get::<_, i64>(0) as u64),
+                                MessageId::new(row.get::<_, i64>(1) as u64),
                             )
                         })
                         .collect()
@@ -189,9 +189,9 @@ async fn clean_database(ctx: &Context) {
                                 WHERE guild = $1 AND channel = $2 AND message = $3
                                 ",
                                 &[
-                                    &(guild_id.0 as i64),
-                                    &(channel_id.0 as i64),
-                                    &(message_id.0 as i64),
+                                    &(guild_id.get() as i64),
+                                    &(channel_id.get() as i64),
+                                    &(message_id.get() as i64),
                                 ],
                             )
                             .await
@@ -206,7 +206,7 @@ async fn clean_database(ctx: &Context) {
                     .client
                     .execute(
                         "DELETE FROM guilds WHERE guild = $1",
-                        &[&(guild_id.0 as i64)],
+                        &[&(guild_id.get() as i64)],
                     )
                     .await
                     .unwrap();

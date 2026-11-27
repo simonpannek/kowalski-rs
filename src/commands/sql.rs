@@ -1,10 +1,7 @@
-use std::borrow::Cow;
-
 use serenity::{
+    builder::{CreateAttachment, CreateMessage},
     client::Context,
-    model::{
-        channel::AttachmentType, interactions::application_command::ApplicationCommandInteraction,
-    },
+    model::application::CommandInteraction,
 };
 
 use crate::{
@@ -18,13 +15,13 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config, database and lock to history
     let (config, database, history_lock) = data!(ctx, (Config, Database, History));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse argument
     let query = parse_arg(options, 0)?;
@@ -43,14 +40,11 @@ pub async fn execute(
     let string = resolved.table(0, resolved.len()).to_string();
 
     if !string.is_empty() {
-        let file = AttachmentType::Bytes {
-            data: Cow::from(string.as_bytes()),
-            filename: "result.txt".to_string(),
-        };
+        let file = CreateAttachment::bytes(string.as_bytes(), "result.txt");
 
         command
             .channel_id
-            .send_message(&ctx.http, |message| message.add_file(file))
+            .send_message(&ctx.http, CreateMessage::new().add_file(file))
             .await?;
     }
 

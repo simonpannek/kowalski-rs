@@ -16,7 +16,7 @@ pub async fn guild_delete(
         let database = data!(ctx, Database);
 
         // Get guild id
-        let guild_db_id = incomplete.id.0 as i64;
+        let guild_db_id = incomplete.id.get() as i64;
 
         database
             .client

@@ -4,9 +4,7 @@ use std::{
     time::Duration,
 };
 
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{client::Context, model::application::CommandInteraction};
 use tokio::sync::Mutex;
 
 use crate::{
@@ -62,13 +60,13 @@ impl FromStr for Action {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
     let (config, database) = data!(ctx, (Config, Database));
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let action = Action::from_str(parse_arg(options, 0)?).unwrap();
@@ -89,7 +87,7 @@ pub async fn execute(
 
     // Only allow the owner to enable/disable the owner module
     if matches!(module, Module::Owner) {
-        if !config.general.owners.contains(&command.user.id.0) {
+        if !config.general.owners.contains(&command.user.id.get()) {
             send_failure(
                 &ctx,
                 command,
@@ -248,7 +246,7 @@ pub async fn execute(
 
 async fn remove(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
     title: String,
     module: Module,
@@ -259,7 +257,7 @@ async fn remove(
     let guild_id = command.guild_id.unwrap();
 
     // Get guild id
-    let guild_db_id = guild_id.0 as i64;
+    let guild_db_id = guild_id.get() as i64;
 
     match module {
         Module::Utility => {

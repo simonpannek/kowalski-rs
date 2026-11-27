@@ -1,10 +1,7 @@
 use itertools::Itertools;
 use serenity::{
     client::Context,
-    model::{
-        channel::ReactionType, id::EmojiId,
-        interactions::application_command::ApplicationCommandInteraction,
-    },
+    model::{application::CommandInteraction, channel::ReactionType, id::EmojiId},
 };
 
 use crate::{
@@ -13,7 +10,7 @@ use crate::{
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
@@ -49,7 +46,7 @@ pub async fn execute(
             let emoji = match (unicode, guild_emoji) {
                 (Some(string), _) => ReactionType::Unicode(string),
                 (_, Some(id)) => {
-                    let emoji = guild_id.emoji(&ctx.http, EmojiId(id as u64)).await?;
+                    let emoji = guild_id.emoji(&ctx.http, EmojiId::new(id as u64)).await?;
 
                     ReactionType::Custom {
                         animated: emoji.animated,

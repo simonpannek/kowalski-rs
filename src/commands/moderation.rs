@@ -3,9 +3,7 @@ use std::{
     str::FromStr,
 };
 
-use serenity::{
-    client::Context, model::interactions::application_command::ApplicationCommandInteraction,
-};
+use serenity::{client::Context, model::application::CommandInteraction};
 
 use crate::{
     config::Command,
@@ -47,13 +45,13 @@ impl FromStr for Moderation {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get database
     let database = data!(ctx, Database);
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse first argument
     let moderation = Moderation::from_str(parse_arg(options, 0)?).unwrap();

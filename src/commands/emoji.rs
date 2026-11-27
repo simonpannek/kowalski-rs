@@ -6,9 +6,7 @@ use std::{
 
 use serenity::{
     client::Context,
-    model::{
-        channel::ReactionType, interactions::application_command::ApplicationCommandInteraction,
-    },
+    model::{application::CommandInteraction, channel::ReactionType},
     utils::parse_emoji,
 };
 use unic_emoji_char::is_emoji;
@@ -57,7 +55,7 @@ impl FromStr for Action {
 
 pub async fn execute(
     ctx: &Context,
-    command: &ApplicationCommandInteraction,
+    command: &CommandInteraction,
     command_config: &Command,
 ) -> Result<(), KowalskiError> {
     // Get config and database
@@ -68,7 +66,7 @@ pub async fn execute(
     // Get guild id
     let guild_db_id = database.get_guild(guild_id).await?;
 
-    let options = &command.data.options;
+    let options = &command.data.options();
 
     // Parse arguments
     let action = Action::from_str(parse_arg(options, 0)?)?;
