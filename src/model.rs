@@ -29,7 +29,7 @@ impl Model {
                 summarization: Mutex::new(SummarizationModel::new(summarization_config)?),
                 sentiment: Mutex::new(SentimentModel::new(SentimentConfig::default())?),
                 conversation: Mutex::new(ConversationModel::new(ConversationConfig {
-                    max_length: 3000,
+                    max_length: Some(3000),
                     ..ConversationConfig::default()
                 })?),
             })

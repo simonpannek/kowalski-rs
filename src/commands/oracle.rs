@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use rust_bert::pipelines::conversation::ConversationManager;
+use rust_bert::{pipelines::conversation::ConversationManager, RustBertError};
 use serenity::{builder::GetMessages, client::Context, model::application::CommandInteraction};
 
 use crate::{
@@ -88,14 +88,17 @@ pub async fn execute(
         let encoded = model.encode_prompts(&sliced);
         conversation.load_from_history(&sliced, &encoded);
 
-        model
-            .generate_responses(&mut manager)
-            .get(&conversation_id)
-            .map(|response| response.to_string())
-            .unwrap_or_default()
+        let responses = model.generate_responses(&mut manager)?;
+
+        Ok::<_, RustBertError>(
+            responses
+                .get(&conversation_id)
+                .map(|response| response.to_string())
+                .unwrap_or_default(),
+        )
     })
     .await
-    .unwrap();
+    .unwrap()?;
 
     if result.is_empty() {
         result = "I prefer not to answer...".to_string();

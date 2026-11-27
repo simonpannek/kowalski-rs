@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use serenity::{client::Context, model::application::CommandInteraction};
-use tokio::task::JoinError;
 
 use crate::{
     config::{Command, Config},
@@ -25,8 +24,7 @@ pub async fn execute(
 
     for message in messages {
         let result = analyze(model.clone(), message)
-            .await
-            .unwrap()
+            .await?
             .first()
             .cloned()
             .unwrap_or_default();
@@ -47,11 +45,14 @@ pub async fn execute(
     send_response(&ctx, &command, command_config, "Tl;dr", &summarization).await
 }
 
-async fn analyze(model: Arc<Model>, message: String) -> Result<Vec<String>, JoinError> {
-    tokio::task::spawn_blocking(move || {
+async fn analyze(model: Arc<Model>, message: String) -> Result<Vec<String>, KowalskiError> {
+    let summary = tokio::task::spawn_blocking(move || {
         let model = model.summarization.lock().unwrap();
 
-        model.summarize(&vec![message])
+        model.summarize(&[message])
     })
     .await
+    .unwrap()?;
+
+    Ok(summary)
 }
