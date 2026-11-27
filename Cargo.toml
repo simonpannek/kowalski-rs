@@ -35,7 +35,7 @@ version = "0.5"
 optional = true
 
 [dependencies.rocket]
-version = "0.5.0-rc.2"
+version = "0.5"
 features = []
 optional = true
 
