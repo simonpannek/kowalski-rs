@@ -3,6 +3,3 @@ target/
 
 # IDE directories
 .idea/
-
-# Lockfile
-Cargo.lock
